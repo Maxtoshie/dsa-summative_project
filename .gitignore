@@ -1,0 +1,22 @@
+# Executables (no extension, common in Linux)
+*
+
+# But keep source and important text files
+!*.c
+!*.h
+!Makefile
+!*.md
+!.gitignore
+
+# Object files
+*.o
+
+# Static libraries
+*.a
+
+
+# Build directories
+
+# Backup files
+*~
+
