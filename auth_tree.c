@@ -1,52 +1,108 @@
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
-/**
- * struct Node - BST node for command authorization
- * @level: Security level (key)
- * @left: Left child
- * @right: Right child
- */
-typedef struct Node
-{
-	int level;
-	struct Node *left;
-	struct Node *right;
+typedef struct Node {
+    char *command;
+    struct Node *left, *right;
 } node_t;
 
-/**
- * insert - Inserts a new security level into the BST
- * @root: Pointer to the root
- * @level: Security level to add
- * Return: Pointer to updated root
- */
-node_t *insert(node_t *root, int level)
+node_t *insert(node_t *root, char *cmd)
 {
-	if (root == NULL)
-	{
-		node_t *new = malloc(sizeof(node_t));
-		new->level = level;
-		new->left = new->right = NULL;
-		return (new);
-	}
-	if (level < root->level)
-		root->left = insert(root->left, level);
-	else
-		root->right = insert(root->right, level);
-	return (root);
+    node_t *n;
+    if (!root) {
+        n = malloc(sizeof(node_t));
+        n->command = strdup(cmd);
+        n->left = n->right = NULL;
+        return n;
+    }
+    if (strcmp(cmd, root->command) < 0)
+        root->left = insert(root->left, cmd);
+    else if (strcmp(cmd, root->command) > 0)
+        root->right = insert(root->right, cmd);
+    return root;
 }
 
-/**
- * main - Entry point for command authorization BST
- * Return: Always 0
- */
+node_t *search(node_t *root, const char *cmd)
+{
+    int cmp;
+    if (!root) return NULL;
+    cmp = strcmp(cmd, root->command);
+    if (cmp == 0) return root;
+    return cmp < 0 ? search(root->left, cmd) : search(root->right, cmd);
+}
+
+int edit_distance(const char *s1, const char *s2)
+{
+    int m, n, i, j;
+    int dp[51][51];
+    m = strlen(s1); n = strlen(s2);
+    if (m > 50 || n > 50) return 9999;
+    for (i = 0; i <= m; i++) dp[i][0] = i;
+    for (j = 0; j <= n; j++) dp[0][j] = j;
+    for (i = 1; i <= m; i++)
+        for (j = 1; j <= n; j++)
+            dp[i][j] = (s1[i-1] == s2[j-1]) ? dp[i-1][j-1] :
+                       1 + (dp[i-1][j] < dp[i][j-1] ? dp[i-1][j] : dp[i][j-1]);
+    return dp[m][n];
+}
+
+void find_closest(node_t *root, const char *target, char *best, int *min_dist)
+{
+    int d;
+    if (!root) return;
+    d = edit_distance(root->command, target);
+    if (d < *min_dist) {
+        *min_dist = d;
+        strcpy(best, root->command);
+    }
+    find_closest(root->left, target, best, min_dist);
+    find_closest(root->right, target, best, min_dist);
+}
+
 int main(void)
 {
-	node_t *root = NULL;
+    node_t *root = NULL;
+    FILE *f;
+    char line[100];
+    char cmd[100];
+    char best[100];
+    int min_d;
 
-	root = insert(root, 50);
-	insert(root, 30);
-	insert(root, 70);
-	printf("Security tree root level: %d\n", root->level);
-	return (0);
+    f = fopen("approved_commands.txt", "r");
+    if (f) {
+        while (fgets(line, sizeof(line), f)) {
+            line[strcspn(line, "\n")] = 0;
+            if (strlen(line) > 0) root = insert(root, line);
+        }
+        fclose(f);
+    } else {
+        root = insert(root, "START_UP");
+        root = insert(root, "STOP_CONVEYOR");
+        root = insert(root, "RESET_ALARM");
+    }
+
+    printf("=== Industrial Command Authorization ===\n");
+    while (1) {
+        printf("\nEnter command: ");
+        if (!fgets(cmd, sizeof(cmd), stdin)) break;
+        cmd[strcspn(cmd, "\n")] = 0;
+        if (strlen(cmd) == 0) continue;
+
+        if (search(root, cmd)) {
+            printf("Command EXECUTED: %s\n", cmd);
+        } else {
+            strcpy(best, "");
+            min_d = 999;
+            find_closest(root, cmd, best, &min_d);
+            if (min_d <= 3 && strlen(best) > 0)
+                printf("Did you mean: %s ?\n", best);
+            else {
+                printf("Command REJECTED. Logged to review.log\n");
+                f = fopen("review.log", "a");
+                if (f) { fprintf(f, "Invalid: %s\n", cmd); fclose(f); }
+            }
+        }
+    }
+    return 0;
 }
